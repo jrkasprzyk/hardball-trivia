@@ -175,7 +175,7 @@ const state = {
   roundType: "buzz",
   question: null,
   players: [
-    { id: 1, cash: 0, leverage: 0, strikes: 0, lockedOut: false, pickedChoice: null, answeredCorrect: false, strikesThisRound: 0, isHuman: false },
+    { id: 1, cash: 0, leverage: 0, strikes: 0, lockedOut: false, pickedChoice: null, answeredCorrect: false, strikesThisRound: 0, isHuman: true },
     { id: 2, cash: 0, leverage: 0, strikes: 0, lockedOut: false, pickedChoice: null, answeredCorrect: false, strikesThisRound: 0, isHuman: false }
   ],
   phase: "idle",     // idle | question | deal | between
@@ -364,7 +364,7 @@ if (jb1) jb1.addEventListener('click', () => { state.players[0].isHuman = !state
 const jb2 = $("join-p2");
 if (jb2) jb2.addEventListener('click', () => { state.players[1].isHuman = !state.players[1].isHuman; updateJoinUI(); });
 
-// Initialize join UI (default: CPU if nobody presses Y)
+// Initialize join UI (default: P1 human for mouse/keyboard play, P2 CPU unless joined)
 updateJoinUI();
 
 function setRounds(n) {
