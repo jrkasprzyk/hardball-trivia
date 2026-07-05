@@ -83,8 +83,17 @@ const QUESTION_BANKS = [
     url: `https://cdn.jsdelivr.net/gh/jrkasprzyk/CVEN5393@${CVEN5393_VERSION}/exam_prep/5393.sp26.exam2.review.json`
   }
 ];
-const _bankParam = new URLSearchParams(window.location.search).get("bank");
-let selectedBankIndex = Math.max(0, QUESTION_BANKS.findIndex(b => b.key === _bankParam));
+// ?bankUrl=<http(s) url> adds a custom bank source (URL-encode the value).
+// Local C:\ paths won't work here — browsers block file:// fetches; use the
+// "Load Bank File" button for those.
+const _startupParams = new URLSearchParams(window.location.search);
+const _bankUrlParam = _startupParams.get("bankUrl");
+if (_bankUrlParam) {
+  QUESTION_BANKS.push({ key: "custom", label: "Custom URL", versionConst: null, localFallbacks: [], url: _bankUrlParam });
+}
+const _bankParam = _startupParams.get("bank");
+let selectedBankIndex = QUESTION_BANKS.findIndex(b => b.key === _bankParam);
+if (selectedBankIndex < 0) selectedBankIndex = _bankUrlParam ? QUESTION_BANKS.length - 1 : 0;
 
 // Start with the embedded bank; we'll attempt to load a remote bank below.
 let QUESTION_BANK = EMBEDDED_QUESTION_BANK;
@@ -269,9 +278,9 @@ function tryLoadRemoteBank() {
   bank.loadedVersion = null;
   updateBankButton();
   const sources = [
-    { url: bank.url, kind: 'cdn', label: `cdn ${VERSIONS[bank.versionConst]}` },
+    { url: bank.url, kind: 'cdn', label: bank.versionConst ? `cdn ${VERSIONS[bank.versionConst]}` : 'custom URL' },
     ...bank.localFallbacks.map(url => ({ url, kind: 'local', label: `local ${url}` }))
-  ];
+  ].filter(src => src.url);
 
   remoteBankReady = (async () => {
     if (els && els.status) els.status.textContent = `Loading question bank…`;
@@ -287,7 +296,7 @@ function tryLoadRemoteBank() {
         }
         QUESTION_BANK = data;
         POOL = nextPool;
-        bank.loadedVersion = src.kind === 'cdn' ? VERSIONS[bank.versionConst] : 'offline copy';
+        bank.loadedVersion = src.kind === 'cdn' ? (VERSIONS[bank.versionConst] ?? 'url') : 'offline copy';
         updateBankButton();
         const title = QUESTION_BANK.title || src.label;
         if (els && els.statusRight) els.statusRight.textContent = `Bank: ${title} (${POOL.length} Qs)`;
@@ -321,6 +330,37 @@ $("btn-bank").addEventListener("click", () => {
   selectedBankIndex = (selectedBankIndex + 1) % QUESTION_BANKS.length;
   updateBankButton();
   tryLoadRemoteBank();
+});
+// Load a bank from a local JSON file — browsers can't fetch C:\ paths, so this
+// goes through a file picker instead of a URL.
+const bankFileInput = $("bank-file-input");
+$("btn-bank-file").addEventListener("click", () => { HardballAudio.playSFX("click"); bankFileInput.click(); });
+bankFileInput.addEventListener("change", async () => {
+  const file = bankFileInput.files[0];
+  bankFileInput.value = "";
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    const nextPool = flattenBank(data);
+    if (!Array.isArray(nextPool) || nextPool.length === 0) throw new Error("no questions found in file");
+    QUESTION_BANK = data;
+    POOL = nextPool;
+    let fileBank = QUESTION_BANKS.find(b => b.key === "file");
+    if (!fileBank) {
+      fileBank = { key: "file", versionConst: null, localFallbacks: [], url: null };
+      QUESTION_BANKS.push(fileBank);
+    }
+    fileBank.label = data.title || file.name;
+    fileBank.loadedVersion = "local file";
+    selectedBankIndex = QUESTION_BANKS.indexOf(fileBank);
+    updateBankButton();
+    if (els.statusRight) els.statusRight.textContent = `Bank: ${fileBank.label} (${POOL.length} Qs)`;
+    if (els.status) els.status.textContent = "Ready.";
+    console.log(`Loaded question bank from file: ${file.name} (${POOL.length} Qs)`);
+  } catch (err) {
+    console.warn("Bank file load failed:", err);
+    if (els.status) els.status.textContent = `Bank file failed: ${err.message}`;
+  }
 });
 $("btn-rounds-3").addEventListener("click", () => { HardballAudio.playSFX("click"); setRounds(3); });
 $("btn-rounds-5").addEventListener("click", () => { HardballAudio.playSFX("click"); setRounds(5); });
